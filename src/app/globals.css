@@ -1,0 +1,199 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   [gatezero] global styles — Terminal CLI design system
+   ============================================================ */
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fgdim font-mono antialiased;
+    min-height: 100vh;
+  }
+
+  ::selection {
+    background: #33ff00;
+    color: #000;
+  }
+
+  /* Visible, high-contrast keyboard focus — inverted video */
+  :focus-visible {
+    outline: 2px solid #ffb000;
+    outline-offset: 2px;
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: #33ff00;
+  }
+
+  /* terminal scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #1f521f #0a0a0a;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: #0a0a0a;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: #1f521f;
+    border: 2px solid #0a0a0a;
+  }
+
+  h1, h2, h3, h4 {
+    @apply text-fg font-bold uppercase tracking-tight;
+  }
+}
+
+@layer components {
+  /* ---------- buttons ---------- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 border border-fg px-4 py-2 text-sm font-bold uppercase tracking-wider text-fg transition-all duration-100 select-none;
+    background: transparent;
+  }
+  .btn:hover:not(:disabled) {
+    @apply bg-fg text-black;
+    box-shadow: 0 0 12px rgba(51, 255, 0, 0.35);
+  }
+  .btn:active:not(:disabled) {
+    transform: translate(1px, 1px);
+  }
+  .btn:disabled {
+    @apply cursor-not-allowed border-muted text-muted opacity-60;
+  }
+  .btn-primary {
+    @apply bg-fg text-black border-fg;
+  }
+  .btn-primary:hover:not(:disabled) {
+    @apply bg-black text-fg;
+    box-shadow: 0 0 12px rgba(51, 255, 0, 0.45);
+  }
+  .btn-amber {
+    @apply border-amber text-amber;
+  }
+  .btn-amber:hover:not(:disabled) {
+    @apply bg-amber text-black;
+    box-shadow: 0 0 12px rgba(255, 176, 0, 0.35);
+  }
+  .btn-danger {
+    @apply border-red text-red;
+  }
+  .btn-danger:hover:not(:disabled) {
+    @apply bg-red text-black;
+    box-shadow: 0 0 12px rgba(255, 51, 51, 0.35);
+  }
+  .btn-sm {
+    @apply px-2.5 py-1 text-xs;
+  }
+  .btn-lg {
+    @apply px-6 py-3 text-base;
+  }
+
+  /* ---------- terminal fields ---------- */
+  .field-label {
+    @apply mb-1 block text-xs font-bold uppercase tracking-wider text-fg;
+  }
+  .input {
+    @apply w-full border border-muted bg-black px-3 py-2 text-sm text-fg placeholder:text-muted/70 transition-colors;
+  }
+  .input:hover {
+    @apply border-fg/60;
+  }
+  .input:focus {
+    @apply border-fg outline-none;
+    box-shadow: 0 0 0 1px rgba(51, 255, 0, 0.4);
+  }
+  .input-error {
+    @apply border-red;
+  }
+
+  /* ---------- windows / panes ---------- */
+  .window {
+    @apply border border-muted bg-panel;
+    box-shadow: 4px 4px 0 rgba(31, 82, 31, 0.25);
+  }
+  .window-titlebar {
+    @apply flex items-center justify-between border-b border-muted bg-black/60 px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-fg;
+  }
+
+  /* ---------- badges ---------- */
+  .badge {
+    @apply inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider;
+  }
+  .badge-fg {
+    @apply border-fg/70 bg-fg/10 text-fg;
+  }
+  .badge-amber {
+    @apply border-amber/70 bg-amber/10 text-amber;
+  }
+  .badge-red {
+    @apply border-red/70 bg-red/10 text-red;
+  }
+  .badge-muted {
+    @apply border-muted bg-black text-fgdim;
+  }
+
+  /* ---------- separators ---------- */
+  .hr {
+    @apply my-4 border-0 border-t border-dashed border-muted;
+  }
+  .hr-solid {
+    @apply my-4 border-0 border-t border-muted;
+  }
+
+  /* ---------- ascii / pre ---------- */
+  .ascii {
+    @apply font-mono leading-tight whitespace-pre;
+  }
+
+  /* ---------- tables ---------- */
+  .table-terminal {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  .table-terminal th {
+    @apply border border-muted bg-black px-3 py-2 text-xs font-bold uppercase tracking-wider text-fg;
+  }
+  .table-terminal td {
+    @apply border border-muted px-3 py-2 text-fgdim;
+  }
+  .table-terminal tbody tr:hover td {
+    @apply bg-fg/5 text-fg;
+  }
+
+  /* print — ticket PDF export */
+  @media print {
+    body {
+      background: #0a0a0a !important;
+      color: #33ff00 !important;
+    }
+    .no-print {
+      display: none !important;
+    }
+    .print-area {
+      display: block !important;
+    }
+  }
+}
+
+/* Blinking block cursor */
+.cursor-block::after {
+  content: '█';
+  margin-left: 2px;
+  color: #33ff00;
+  animation: blink 1.1s steps(1) infinite;
+}
