@@ -1,0 +1,771 @@
+// ============================================================
+// [gatezero] database schema
+// SQLite (via libsql driver adapter) for local demo — zero
+// native-engine downloads. Swap `provider = "postgresql"` and
+// the adapter for production (same models — see README).
+// ============================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ---------- enums ----------
+
+enum Role {
+  CUSTOMER
+  ORGANIZER
+  TEAM
+  PROMOTER
+  CHECKIN
+  ADMIN
+  SUPERADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrgType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum OrgStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum CompanyStatus {
+  UNVERIFIED
+  VERIFIED
+  SUSPENDED
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+enum EventStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum EventFormat {
+  PHYSICAL
+  ONLINE
+  HYBRID
+}
+
+enum VenueType {
+  INDOOR
+  OUTDOOR
+}
+
+enum TicketKind {
+  FREE
+  RSVP
+  EARLYBIRD
+  PHASE1
+  PHASE2
+  PHASE3
+  GENERAL
+  VIP
+  BACKSTAGE
+  COUPLE
+  GROUP
+  STUDENT
+  FEMALE
+  TABLE
+  WEEKEND
+  DAY
+  INVITE
+  PASSWORD
+  HIDDEN
+  DONATION
+  ADDON
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+  CANCELLED
+  REFUNDED
+  PARTIAL_REFUNDED
+}
+
+enum PaymentStatus {
+  INITIATED
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  UPI
+  CARD
+  WALLET
+  NETBANKING
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSED
+  FAILED
+}
+
+enum SettlementStatus {
+  PENDING
+  HELD
+  PAID
+}
+
+enum TicketStatus {
+  VALID
+  USED
+  CANCELLED
+  REFUNDED
+  TRANSFERRED
+}
+
+enum PromoType {
+  PERCENT
+  FIXED
+}
+
+enum PromoScope {
+  PLATFORM
+  EVENT
+}
+
+enum NotifType {
+  SYSTEM
+  EVENT
+  ORDER
+  PAYMENT
+  REFUND
+  SETTLEMENT
+  APPROVAL
+  CHECKIN
+}
+
+enum TicketCategory {
+  GENERAL
+  REFUND
+  REPORT
+  EVENT_QUERY
+}
+
+enum TicketStatusSupport {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum AdKind {
+  BANNER
+  FEATURED_EVENT
+  CATEGORY_SPOTLIGHT
+}
+
+enum TrackKind {
+  VIEW
+  CLICK
+  PURCHASE
+}
+
+enum PromoterStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum CommissionType {
+  PERCENT
+  FIXED
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+}
+
+// ---------- users & auth ----------
+
+model User {
+  id              String   @id @default(cuid())
+  name            String
+  email           String   @unique
+  phone           String?
+  passwordHash    String
+  role            Role     @default(CUSTOMER)
+  status          UserStatus @default(ACTIVE)
+  verifiedAt      DateTime?
+  otpCode         String?
+  otpPurpose      String?
+  otpExpiresAt    DateTime?
+  twoFactor       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organizerProfile OrganizerProfile?
+  promoter         Promoter?
+  company          Company?          @relation("CompanyOwner")
+  memberships      CompanyMember[]
+  orders           Order[]
+  savedEvents      SavedEvent[]
+  follows          Follow[]
+  notifications    Notification[]
+  supportTickets   SupportTicket[]
+  reviews          Review[]
+  checkins         CheckIn[]
+  auditLogs        AuditLog[]
+}
+
+model OrganizerProfile {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         OrgType   @default(INDIVIDUAL)
+  legalName    String
+  pan          String?
+  gstin        String?
+  bankName     String?
+  bankAccount  String? // masked — never store full account numbers in plaintext
+  bankIfsc     String?
+  address      String?
+  city         String?
+  status       OrgStatus @default(PENDING)
+  verifiedAt   DateTime?
+  agreementAt  DateTime?
+  submittedAt  DateTime?
+  rejectReason String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Company {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  name        String
+  tagline     String?
+  logoGlyph   String        @default("◆") // terminal-styled logo glyph
+  description String?
+  website     String?
+  socials     String        @default("{}") // JSON
+  city        String
+  categories  String        @default("[]") // JSON list of category slugs
+  status      CompanyStatus @default(UNVERIFIED)
+  verifiedAt  DateTime?
+  followers   Int           @default(0)
+  rating      Float         @default(0)
+  ratingCount Int           @default(0)
+  ownerId     String        @unique
+  owner       User          @relation("CompanyOwner", fields: [ownerId], references: [id])
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  members   CompanyMember[]
+  events    Event[]
+  supportTickets SupportTicket[]
+  follows   Follow[]
+  reviews   Review[]
+  ads       Ad[]
+  promoCodes PromoCode[]
+  settlements Settlement[]
+}
+
+model CompanyMember {
+  id        String     @id @default(cuid())
+  companyId String
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      MemberRole @default(STAFF)
+  createdAt DateTime   @default(now())
+
+  @@unique([companyId, userId])
+}
+
+model Promoter {
+  id               String         @id @default(cuid())
+  userId           String         @unique
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status           PromoterStatus @default(PENDING)
+  bio              String?
+  payoutAccount    String?
+  totalEarned      Int            @default(0) // paise
+  totalPaid        Int            @default(0) // paise
+  createdAt        DateTime       @default(now())
+  commissions      Commission[]
+  promoCodes       PromoCode[]
+  payouts          Payout[]
+}
+
+// ---------- catalog ----------
+
+model Venue {
+  id        String    @id @default(cuid())
+  name      String
+  city      String
+  address   String
+  latitude  Float     @default(0)
+  longitude Float     @default(0)
+  capacity  Int       @default(0)
+  indoor    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  events    Event[]
+}
+
+model Event {
+  id              String       @id @default(cuid())
+  slug            String       @unique
+  title           String
+  category        String // category slug
+  subcategory     String?
+  tags            String       @default("[]") // JSON
+  summary         String
+  description     String
+  language        String       @default("en")
+  city            String
+  venueId         String?
+  venue           Venue?       @relation(fields: [venueId], references: [id])
+  venueName       String
+  venueAddress    String
+  venueLat        Float        @default(0)
+  venueLng        Float        @default(0)
+  format          EventFormat  @default(PHYSICAL)
+  venueType       VenueType    @default(INDOOR)
+  secretLocation  Boolean      @default(false)
+  startAt         DateTime
+  endAt           DateTime
+  doorsAt         DateTime?
+  timezone        String       @default("Asia/Kolkata")
+  recurring       String       @default("[]") // JSON: recurring rules (placeholder for series)
+  minAge          Int          @default(0)
+  dressCode       String?
+  entryPolicy     String?
+  phonePolicy     String?
+  refundPolicy    String
+  safety          String?
+  lineup          String       @default("[]") // JSON [{name, role, image?}]
+  schedule        String       @default("[]") // JSON [{time, label}]
+  faqs            String       @default("[]") // JSON [{q, a}]
+  customFields    String       @default("[]") // JSON attendee questions
+  consentFields   String       @default("[]") // JSON consent checkboxes
+  status          EventStatus  @default(DRAFT)
+  published       Boolean      @default(false)
+  salesPaused     Boolean      @default(false)
+  featured        Boolean      @default(false)
+  featuredCity    String?
+  organizerId     String
+  organizer       Company      @relation(fields: [organizerId], references: [id])
+  organizerUserId String
+  views           Int          @default(0)
+  checkoutStarts  Int          @default(0)
+  checkoutCompletes Int        @default(0)
+  commissionPct   Float        @default(5) // organizer commission to promoters (not platform)
+  createdAt       DateTime     @default(now())
+  publishedAt     DateTime?
+  updatedAt       DateTime     @updatedAt
+
+  ticketTypes TicketType[]
+  orders      Order[]
+  tickets     Ticket[]
+  checkins    CheckIn[]
+  promoCodes  PromoCode[]
+  tracking    TrackingEvent[]
+  savedBy     SavedEvent[]
+  reviews     Review[]
+  commissions Commission[]
+  ads         Ad[]
+  settlements Settlement[]
+  supportTickets SupportTicket[]
+}
+
+model TicketType {
+  id          String     @id @default(cuid())
+  eventId     String
+  event       Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  kind        TicketKind @default(GENERAL)
+  price       Int        @default(0) // paise
+  currency    String     @default("INR")
+  quantity    Int
+  remaining   Int
+  locked      Int        @default(0)
+  minOrder    Int        @default(1)
+  maxOrder    Int        @default(10)
+  perUserLimit Int       @default(10)
+  salesStart  DateTime?
+  salesEnd    DateTime?
+  visible     Boolean    @default(true)
+  accessCode  String? // password-protected / hidden tiers
+  hiddenLink  Boolean    @default(false)
+  refundable  Boolean    @default(true)
+  addon       Boolean    @default(false)
+  validFrom   DateTime?
+  validTo     DateTime?
+  sortOrder   Int        @default(0)
+  createdAt   DateTime   @default(now())
+
+  orderItems OrderItem[]
+  attendees  Attendee[]
+  tickets    Ticket[]
+}
+
+// ---------- commerce ----------
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNo         String      @unique
+  userId          String?
+  user            User?       @relation(fields: [userId], references: [id])
+  guestEmail      String
+  guestName       String
+  guestPhone      String?
+  eventId         String
+  event           Event       @relation(fields: [eventId], references: [id])
+  status          OrderStatus @default(PENDING)
+  subtotal        Int // paise
+  discount        Int @default(0) // paise
+  platformFee     Int @default(0)
+  paymentFee      Int @default(0)
+  gst             Int @default(0)
+  total           Int
+  currency        String      @default("INR")
+  promoCode       String?
+  promoCodeId     String?
+  affiliateId     String?
+  utmSource       String?
+  utmMedium       String?
+  utmCampaign     String?
+  idempotencyKey  String?
+  lockExpiresAt   DateTime?
+  paidAt          DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  items      OrderItem[]
+  attendees  Attendee[]
+  tickets    Ticket[]
+  payments   Payment[]
+  refunds    Refund[]
+  supportTickets SupportTicket[]
+}
+
+model OrderItem {
+  id           String     @id @default(cuid())
+  orderId      String
+  order        Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketTypeId String
+  ticketType   TicketType @relation(fields: [ticketTypeId], references: [id])
+  qty          Int
+  unitPrice    Int // paise
+  lineTotal    Int // paise
+}
+
+model Attendee {
+  id           String     @id @default(cuid())
+  orderId      String
+  order        Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketTypeId String
+  ticketType   TicketType @relation(fields: [ticketTypeId], references: [id])
+  name         String
+  email        String?
+  phone        String?
+  answers      String     @default("{}") // JSON answers to organizer questions
+  qty          Int        @default(1)
+  tickets      Ticket[]
+}
+
+model Ticket {
+  id          String       @id @default(cuid())
+  ticketNo    String       @unique
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  eventId     String
+  event       Event        @relation(fields: [eventId], references: [id])
+  attendeeId  String
+  attendee    Attendee     @relation(fields: [attendeeId], references: [id], onDelete: Cascade)
+  ticketTypeId String
+  ticketType  TicketType   @relation(fields: [ticketTypeId], references: [id])
+  qrToken     String       @unique // signed QR payload
+  status      TicketStatus @default(VALID)
+  checkedInAt DateTime?
+  checkedInBy String?
+  transferredTo String?
+  createdAt   DateTime     @default(now())
+  checkins    CheckIn[]
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  orderId      String
+  order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method       PaymentMethod
+  gateway      String        @default("sandbox")
+  gatewayRef   String?
+  status       PaymentStatus @default(INITIATED)
+  amount       Int // paise
+  failureReason String?
+  paidAt       DateTime?
+  createdAt    DateTime      @default(now())
+}
+
+model Refund {
+  id          String       @id @default(cuid())
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount      Int // paise
+  reason      String
+  status      RefundStatus @default(REQUESTED)
+  requestedBy String // user id or guest email
+  processedBy String?
+  processedAt DateTime?
+  notes       String?
+  createdAt   DateTime     @default(now())
+}
+
+model Settlement {
+  id          String           @id @default(cuid())
+  eventId     String
+  event       Event            @relation(fields: [eventId], references: [id])
+  organizerId String
+  organizer   Company          @relation(fields: [organizerId], references: [id])
+  gross       Int @default(0)
+  platformFee Int @default(0)
+  paymentFee  Int @default(0)
+  tax         Int @default(0)
+  refunds     Int @default(0)
+  net         Int @default(0)
+  status      SettlementStatus @default(PENDING)
+  holdReason  String?
+  scheduledFor DateTime
+  paidAt      DateTime?
+  bankAccount String?
+  invoiceNo   String?
+  createdAt   DateTime         @default(now())
+}
+
+model PromoCode {
+  id           String      @id @default(cuid())
+  code         String      @unique
+  type         PromoType   @default(PERCENT)
+  value        Int // percent (1-100) or paise
+  scope        PromoScope  @default(EVENT)
+  eventId      String?
+  event        Event?      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  organizerId  String?
+  organizer    Company?    @relation(fields: [organizerId], references: [id])
+  affiliateId  String? // promoter id
+  affiliate    Promoter?   @relation(fields: [affiliateId], references: [id])
+  commissionType CommissionType?
+  commissionValue Int?
+  maxUses      Int?
+  usedCount    Int         @default(0)
+  minOrder     Int         @default(0) // paise
+  maxDiscount  Int? // paise cap
+  active       Boolean     @default(true)
+  expiresAt    DateTime?
+  createdAt    DateTime    @default(now())
+}
+
+model Payout {
+  id          String       @id @default(cuid())
+  promoterId  String
+  promoter    Promoter     @relation(fields: [promoterId], references: [id], onDelete: Cascade)
+  amount      Int // paise
+  status      PayoutStatus @default(PENDING)
+  account     String?
+  paidAt      DateTime?
+  createdAt   DateTime     @default(now())
+}
+
+model Commission {
+  id          String       @id @default(cuid())
+  promoterId  String
+  promoter    Promoter     @relation(fields: [promoterId], references: [id], onDelete: Cascade)
+  orderId     String?
+  eventId     String?
+  event       Event?       @relation(fields: [eventId], references: [id])
+  amount      Int // paise
+  status      PayoutStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+}
+
+// ---------- engagement ----------
+
+model SavedEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, eventId])
+}
+
+model Follow {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, companyId])
+}
+
+model Review {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId String?
+  company   Company?      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  eventId   String?
+  event     Event?        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  rating    Int
+  body      String
+  status    String        @default("PUBLISHED")
+  createdAt DateTime      @default(now())
+}
+
+// ---------- operations ----------
+
+model Notification {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotifType  @default(SYSTEM)
+  title     String
+  body      String
+  link      String?
+  read      Boolean    @default(false)
+  channel   String     @default("IN_APP") // IN_APP | EMAIL | SMS | WHATSAPP | PUSH
+  createdAt DateTime   @default(now())
+}
+
+model SupportTicket {
+  id        String             @id @default(cuid())
+  ticketNo  String             @unique
+  userId    String?
+  user      User?              @relation(fields: [userId], references: [id])
+  email     String
+  subject   String
+  body      String
+  category  TicketCategory     @default(GENERAL)
+  status    TicketStatusSupport @default(OPEN)
+  priority  String             @default("NORMAL")
+  eventId   String?
+  event     Event?             @relation(fields: [eventId], references: [id])
+  companyId String?
+  company   Company?           @relation(fields: [companyId], references: [id])
+  orderId   String?
+  order     Order?             @relation(fields: [orderId], references: [id])
+  replies   String             @default("[]") // JSON [{from, body, at}]
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+}
+
+model CheckIn {
+  id       String   @id @default(cuid())
+  ticketId String
+  ticket   Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  eventId  String
+  event    Event    @relation(fields: [eventId], references: [id])
+  staffId  String?
+  staff    User?    @relation(fields: [staffId], references: [id])
+  action   String   @default("CHECKIN") // CHECKIN | UNDO
+  source   String   @default("QR") // QR | MANUAL
+  offline  Boolean  @default(false)
+  at       DateTime @default(now())
+}
+
+model TrackingEvent {
+  id        String    @id @default(cuid())
+  kind      TrackKind
+  eventId   String?
+  event     Event?    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  promoterId String?
+  source    String? // utm_source / referral
+  medium    String?
+  campaign  String?
+  ip        String?
+  createdAt DateTime  @default(now())
+}
+
+model Ad {
+  id          String   @id @default(cuid())
+  kind        AdKind   @default(BANNER)
+  title       String
+  subtitle    String?
+  eventId     String?
+  event       Event?   @relation(fields: [eventId], references: [id])
+  organizerId String?
+  organizer   Company? @relation(fields: [organizerId], references: [id])
+  city        String?
+  active      Boolean  @default(true)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  priority    Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  targetType String
+  targetId   String?
+  meta       String   @default("{}")
+  createdAt  DateTime @default(now())
+}
+
+model NewsletterSub {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  city      String?
+  createdAt DateTime @default(now())
+}
+
+model BlogPost {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  title     String
+  excerpt   String
+  body      String // plain text, paragraphs separated by \n\n
+  category  String   @default("guides")
+  published Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  key       String @id
+  value     String // JSON
+  updatedAt DateTime @updatedAt
+}
